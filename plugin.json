@@ -1,0 +1,11 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "discord-rpc",
+  "displayName": "Discord Rich Presence",
+  "version": "0.1.0",
+  "description": "Show live Google Antigravity 2 status, elapsed time, workspace name, model, and current agent action on Discord via local IPC.",
+  "author": "h0tp-ftw",
+  "homepage": "https://github.com/h0tp-ftw/agy-rpc",
+  "repository": "https://github.com/h0tp-ftw/agy-rpc",
+  "logo": "assets/logo.svg"
+}

@@ -1,0 +1,100 @@
+# Discord Rich Presence for Google Antigravity 2
+
+A zero-dependency **Antigravity App (Antigravity 2) plugin** that broadcasts your live Antigravity status to Discord (or Vesktop via arRPC) using the local Discord IPC pipe.
+
+- **Sidecar daemon (`sidecars/discord_rpc/`)** — starts automatically when Antigravity 2 opens, reconnects automatically if Discord/Vesktop restarts, tracks session elapsed time, and clears your presence on exit.
+- **Lifecycle hooks (`hooks.json` + `scripts/hook.mjs`)** — listens to `SessionStart`, `PreInvocation`, `PostToolUse`, `PostInvocation`, and `Stop` to update your live status, workspace folder name, model name, and high-level action category (without touching `PreToolUse` permission prompts).
+- **Privacy-first by default** — never sends prompts, conversation titles, file paths, command arguments, or URLs to Discord. Only sends workspace basename, formatted model label, and generic action categories (e.g. `Editing code`, `Running commands`).
+
+> **Note:** Antigravity sidecars run only in the **Antigravity App (2.x)** from global plugins (`~/.gemini/config/plugins/`), not from workspace plugins or the IDE/CLI.
+
+## Prerequisites
+
+- **Node.js** available on your `PATH` (used by both the sidecar and hooks)
+- **Discord desktop** or **Vesktop** (with arRPC enabled — default on)
+- A **Discord Application ID (Client ID)** — takes ~1 minute:
+  1. Open <https://discord.com/developers/applications> and click **New Application**.
+  2. Name it **`Antigravity`** (this becomes the bold title line on your Discord profile).
+  3. Copy the **Application ID** from **General Information**.
+  4. *(Optional)* Upload a 512×512 logo under **Rich Presence → Art Assets** with the key **`antigravity`** (all lowercase).
+
+## Install & Enable
+
+1. Clone this repository, validate, and install the plugin globally:
+
+   ```bash
+   git clone https://github.com/h0tp-ftw/agy-rpc.git
+   cd agy-rpc
+   agy plugin validate --strict .
+   agy plugin install .
+   ```
+
+2. Open **Antigravity 2 → Plugins → Installed**, find **Discord Rich Presence**, click **⋮ → Enable**.
+3. Because the sidecar declares a required `DISCORD_CLIENT_ID` argument, Antigravity will prompt you with a **Set up** dialog — paste your **Application ID** and confirm.
+4. *(If the plugin doesn't appear immediately in the Installed tab, refresh or restart Antigravity 2.)*
+
+Your Discord profile will now show **Playing Antigravity** with elapsed time whenever Antigravity 2 is open, and live workspace / model / action updates while agents are working.
+
+## Optional Configuration
+
+The sidecar and hook share a small state & config folder:
+
+- **Windows:** `%APPDATA%\antigravity-discord-rpc\`
+- **macOS:** `~/Library/Application Support/antigravity-discord-rpc/`
+- **Linux:** `${XDG_STATE_HOME:-~/.local/state}/antigravity-discord-rpc/`
+
+Create `config.json` in that folder to customize behavior live (no restart needed):
+
+```json
+{
+  "largeImage": "antigravity",
+  "largeText": "Google Antigravity 2",
+  "smallImage": "",
+  "smallText": "",
+  "showWorkspace": true,
+  "showModel": true,
+  "showAction": true,
+  "idleTimeoutSeconds": 300,
+  "idleDetails": "In Antigravity App",
+  "idleState": "Idle — ready for the next task",
+  "activeDetailsTemplate": "Working in {workspace}",
+  "activeDetailsNoWorkspace": "Agent is working",
+  "buttons": [
+    { "label": "Try Antigravity", "url": "https://antigravity.google" }
+  ]
+}
+```
+
+- `largeImage` / `smallImage` accept either a lowercase Discord Developer Portal asset key or an `https://` image URL (or `mp:` proxy URL).
+- `buttons` supports up to 2 entries (`label` ≤ 32 chars, `http://` or `https://` `url` ≤ 512 chars). Note: Discord does not open your own RPC buttons when you click them on your own profile — other users can click them normally.
+- `clientId` in `config.json` also overrides the `DISCORD_CLIENT_ID` argument if you want to switch apps later.
+
+## Local Testing & Development
+
+```bash
+# Run unit + mock named-pipe IPC integration tests
+node --test
+
+# Preview the Discord activity JSON payload without connecting
+node sidecars/discord_rpc/main.mjs --dry-run
+
+# Validate the handshake and SET_ACTIVITY call against a running Discord/Vesktop client
+# (Discord clears presence when this short-lived test command exits)
+node sidecars/discord_rpc/main.mjs --once --client-id <YOUR_APPLICATION_ID>
+```
+
+Sidecar logs are stored under `~/.gemini/antigravity/sidecar_data/<sidecarId>/logs/`.
+
+## Troubleshooting
+
+- **Nothing shows up on Discord/Vesktop:**
+  - Verify Discord/Vesktop is running and **Activity Privacy → Share your detected activities** is enabled in Discord settings.
+  - Check that your `DISCORD_CLIENT_ID` is a 15–22 digit numeric Application ID (not the Public Key or Client Secret).
+  - On Linux with Flatpak/Snap Discord or Vesktop, make sure the IPC socket is reachable under `$XDG_RUNTIME_DIR` or `/tmp`.
+- **Presence shows text but no icon:**
+  - Upload a square image in your Discord Developer Portal app under **Rich Presence → Art Assets** named `antigravity`, or set `"largeImage"` in `config.json` to a direct `https://` image URL.
+  - Newly uploaded Discord art assets can take a few minutes to propagate.
+
+## License
+
+[MIT](LICENSE)
