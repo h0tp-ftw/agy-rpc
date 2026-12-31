@@ -1,8 +1,8 @@
 {
   "display_name": "Discord Rich Presence",
   "description": "Publishes live Google Antigravity 2 status, elapsed timer, workspace name, model, and action to Discord via local IPC.",
-  "command": "node",
-  "args": ["main.mjs"],
+  "command": "agy-rpc",
+  "args": ["sidecar"],
   "env": {
     "DISCORD_CLIENT_ID": "${DISCORD_CLIENT_ID}"
   },

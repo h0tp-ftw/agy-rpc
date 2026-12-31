@@ -1,16 +1,17 @@
 # Discord Rich Presence for Google Antigravity 2
 
-A zero-dependency **Antigravity App (Antigravity 2) plugin** that broadcasts your live Antigravity status to Discord (or Vesktop via arRPC) using the local Discord IPC pipe.
+A **zero-dependency Rust** **Antigravity App (Antigravity 2) plugin** that broadcasts your live Antigravity status to Discord (or Vesktop via arRPC) using the local Discord IPC pipe.
 
-- **Sidecar daemon (`sidecars/discord_rpc/`)** — starts automatically when Antigravity 2 opens, reconnects automatically if Discord/Vesktop restarts, tracks session elapsed time, and clears your presence on exit.
-- **Lifecycle hooks (`hooks.json` + `scripts/hook.mjs`)** — listens to `SessionStart`, `PreInvocation`, `PostToolUse`, `PostInvocation`, and `Stop` to update your live status, workspace folder name, model name, and high-level action category (without touching `PreToolUse` permission prompts).
+- **Single ~250 KB native binary (`agy-rpc`)** — compiled from pure Rust `std` with zero external crates (`~2 MB` RSS steady-state memory, `< 5 ms` hook cold start).
+- **Event-driven sidecar daemon (`agy-rpc sidecar`)** — uses native OS directory change notifications on Windows (`FindFirstChangeNotificationW`) + exact idle-timeout scheduling for zero idle disk reads, reconnects automatically if Discord/Vesktop restarts, tracks session elapsed time, and clears your presence on exit.
+- **Streaming lifecycle hooks (`hooks.json` + `agy-rpc hook`)** — listens to `SessionStart`, `PreInvocation`, `PostToolUse`, and `Stop`, skips huge `toolCall.args` payloads without allocating them, and suppresses redundant disk writes during rapid tool bursts.
 - **Privacy-first by default** — never sends prompts, conversation titles, file paths, command arguments, or URLs to Discord. Only sends workspace basename, formatted model label, and generic action categories (e.g. `Editing code`, `Running commands`).
 
 > **Note:** Antigravity sidecars run only in the **Antigravity App (2.x)** from global plugins (`~/.gemini/config/plugins/`), not from workspace plugins or the IDE/CLI.
 
 ## Prerequisites
 
-- **Node.js** available on your `PATH` (used by both the sidecar and hooks)
+- **Rust toolchain** (`cargo` / `rustc`) to build and install `agy-rpc` onto your `PATH` (typically `~/.cargo/bin`)
 - **Discord desktop** or **Vesktop** (with arRPC enabled — default on)
 - A **Discord Application ID (Client ID)** — takes ~1 minute:
   1. Open <https://discord.com/developers/applications> and click **New Application**.
@@ -18,13 +19,14 @@ A zero-dependency **Antigravity App (Antigravity 2) plugin** that broadcasts you
   3. Copy the **Application ID** from **General Information**.
   4. *(Optional)* Upload a 512×512 logo under **Rich Presence → Art Assets** with the key **`antigravity`** (all lowercase).
 
-## Install & Enable
+## Build, Install & Enable
 
-1. Clone this repository, validate, and install the plugin globally:
+1. Clone this repository, install the native binary, and install the plugin globally:
 
    ```bash
    git clone https://github.com/h0tp-ftw/agy-rpc.git
    cd agy-rpc
+   cargo install --path .
    agy plugin validate --strict .
    agy plugin install .
    ```
@@ -72,15 +74,18 @@ Create `config.json` in that folder to customize behavior live (no restart neede
 ## Local Testing & Development
 
 ```bash
-# Run unit + mock named-pipe IPC integration tests
-node --test
+# Run unit + mock named-pipe / Unix socket IPC integration tests
+cargo test
+
+# Build the size-optimized release binary (~250 KB)
+cargo build --release
 
 # Preview the Discord activity JSON payload without connecting
-node sidecars/discord_rpc/main.mjs --dry-run
+./target/release/agy-rpc sidecar --dry-run
 
 # Validate the handshake and SET_ACTIVITY call against a running Discord/Vesktop client
 # (Discord clears presence when this short-lived test command exits)
-node sidecars/discord_rpc/main.mjs --once --client-id <YOUR_APPLICATION_ID>
+./target/release/agy-rpc sidecar --once --client-id <YOUR_APPLICATION_ID>
 ```
 
 Sidecar logs are stored under `~/.gemini/antigravity/sidecar_data/<sidecarId>/logs/`.
@@ -88,6 +93,7 @@ Sidecar logs are stored under `~/.gemini/antigravity/sidecar_data/<sidecarId>/lo
 ## Troubleshooting
 
 - **Nothing shows up on Discord/Vesktop:**
+  - Verify `agy-rpc` is on your `PATH` (`agy-rpc --version`).
   - Verify Discord/Vesktop is running and **Activity Privacy → Share your detected activities** is enabled in Discord settings.
   - Check that your `DISCORD_CLIENT_ID` is a 15–22 digit numeric Application ID (not the Public Key or Client Secret).
   - On Linux with Flatpak/Snap Discord or Vesktop, make sure the IPC socket is reachable under `$XDG_RUNTIME_DIR` or `/tmp`.
