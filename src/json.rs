@@ -38,7 +38,12 @@ impl JsonValue {
     pub fn as_i64(&self) -> Option<i64> {
         match self {
             JsonValue::Number(n) if n.is_finite() => Some(*n as i64),
-            JsonValue::String(s) => s.trim().parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n as i64),
+            JsonValue::String(s) => s
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite())
+                .map(|n| n as i64),
             _ => None,
         }
     }
@@ -267,8 +272,7 @@ impl<'a> SliceParser<'a> {
                 self.pos += 1;
             }
         }
-        let s = std::str::from_utf8(&self.bytes[start..self.pos])
-            .map_err(|e| e.to_string())?;
+        let s = std::str::from_utf8(&self.bytes[start..self.pos]).map_err(|e| e.to_string())?;
         let n = s.parse::<f64>().map_err(|e| e.to_string())?;
         Ok(JsonValue::Number(n))
     }
@@ -633,7 +637,47 @@ impl<R: Read> StreamParser<R> {
                         b't' => push_ch(&mut raw, '\t'),
                         b'u' => {
                             let code = self.parse_hex4()?;
-                            if let Some(ch) = char::from_u32(code as u32) {
+                            if (0xD800..=0xDBFF).contains(&code) {
+                                if self.peek()? == Some(b'\\') {
+                                    self.bump()?;
+                                    if self.peek()? == Some(b'u') {
+                                        self.bump()?;
+                                        let low = self.parse_hex4()?;
+                                        if (0xDC00..=0xDFFF).contains(&low) {
+                                            let combined = 0x10000
+                                                + (((code as u32 - 0xD800) << 10)
+                                                    | (low as u32 - 0xDC00));
+                                            push_ch(
+                                                &mut raw,
+                                                char::from_u32(combined).unwrap_or('\u{FFFD}'),
+                                            );
+                                        } else {
+                                            push_ch(&mut raw, '\u{FFFD}');
+                                            if let Some(ch) = char::from_u32(low as u32) {
+                                                push_ch(&mut raw, ch);
+                                            }
+                                        }
+                                    } else {
+                                        push_ch(&mut raw, '\u{FFFD}');
+                                        let next_esc = self.bump()?.ok_or("truncated escape")?;
+                                        match next_esc {
+                                            b'"' => push_ch(&mut raw, '"'),
+                                            b'\\' => push_ch(&mut raw, '\\'),
+                                            b'/' => push_ch(&mut raw, '/'),
+                                            b'b' => push_ch(&mut raw, '\x08'),
+                                            b'f' => push_ch(&mut raw, '\x0c'),
+                                            b'n' => push_ch(&mut raw, '\n'),
+                                            b'r' => push_ch(&mut raw, '\r'),
+                                            b't' => push_ch(&mut raw, '\t'),
+                                            _ => return Err("invalid escape".into()),
+                                        }
+                                    }
+                                } else {
+                                    push_ch(&mut raw, '\u{FFFD}');
+                                }
+                            } else if (0xDC00..=0xDFFF).contains(&code) {
+                                push_ch(&mut raw, '\u{FFFD}');
+                            } else if let Some(ch) = char::from_u32(code as u32) {
                                 push_ch(&mut raw, ch);
                             }
                         }

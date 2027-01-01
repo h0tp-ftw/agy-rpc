@@ -72,12 +72,27 @@ impl StateSnapshot {
         let mut map = BTreeMap::new();
         map.insert("version".into(), JsonValue::Number(self.version as f64));
         map.insert("status".into(), JsonValue::String(self.status.clone()));
-        map.insert("eventName".into(), JsonValue::String(self.event_name.clone()));
+        map.insert(
+            "eventName".into(),
+            JsonValue::String(self.event_name.clone()),
+        );
         map.insert("action".into(), JsonValue::String(self.action.clone()));
-        map.insert("workspaceName".into(), JsonValue::String(self.workspace_name.clone()));
-        map.insert("modelName".into(), JsonValue::String(self.model_name.clone()));
-        map.insert("conversationId".into(), JsonValue::String(self.conversation_id.clone()));
-        map.insert("updatedAt".into(), JsonValue::Number(self.updated_at as f64));
+        map.insert(
+            "workspaceName".into(),
+            JsonValue::String(self.workspace_name.clone()),
+        );
+        map.insert(
+            "modelName".into(),
+            JsonValue::String(self.model_name.clone()),
+        );
+        map.insert(
+            "conversationId".into(),
+            JsonValue::String(self.conversation_id.clone()),
+        );
+        map.insert(
+            "updatedAt".into(),
+            JsonValue::Number(self.updated_at as f64),
+        );
         JsonValue::Object(map)
     }
 
@@ -85,13 +100,40 @@ impl StateSnapshot {
         let obj = val.as_object()?;
         Some(Self {
             version: obj.get("version").and_then(JsonValue::as_i64).unwrap_or(1),
-            status: obj.get("status").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            event_name: obj.get("eventName").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            action: obj.get("action").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            workspace_name: obj.get("workspaceName").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            model_name: obj.get("modelName").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            conversation_id: obj.get("conversationId").and_then(JsonValue::as_str).unwrap_or("").to_string(),
-            updated_at: obj.get("updatedAt").and_then(JsonValue::as_i64).unwrap_or(0),
+            status: obj
+                .get("status")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            event_name: obj
+                .get("eventName")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            action: obj
+                .get("action")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            workspace_name: obj
+                .get("workspaceName")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            model_name: obj
+                .get("modelName")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            conversation_id: obj
+                .get("conversationId")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string(),
+            updated_at: obj
+                .get("updatedAt")
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0),
         })
     }
 }
@@ -126,7 +168,10 @@ pub fn get_state_dir() -> PathBuf {
             }
         }
         let home = env::var("USERPROFILE").unwrap_or_else(|_| ".".into());
-        PathBuf::from(home).join("AppData").join("Roaming").join(APP_DIR_NAME)
+        PathBuf::from(home)
+            .join("AppData")
+            .join("Roaming")
+            .join(APP_DIR_NAME)
     }
 
     #[cfg(target_os = "macos")]
@@ -146,7 +191,10 @@ pub fn get_state_dir() -> PathBuf {
             }
         }
         let home = env::var("HOME").unwrap_or_else(|_| ".".into());
-        PathBuf::from(home).join(".local").join("state").join(APP_DIR_NAME)
+        PathBuf::from(home)
+            .join(".local")
+            .join("state")
+            .join(APP_DIR_NAME)
     }
 }
 
@@ -256,7 +304,10 @@ pub fn load_config(state_dir: &Path, env_client_id: Option<&str>, cli_client_id:
         if let Some(s) = obj.get("activeDetailsTemplate").and_then(JsonValue::as_str) {
             cfg.active_details_template = s.to_string();
         }
-        if let Some(s) = obj.get("activeDetailsNoWorkspace").and_then(JsonValue::as_str) {
+        if let Some(s) = obj
+            .get("activeDetailsNoWorkspace")
+            .and_then(JsonValue::as_str)
+        {
             cfg.active_details_no_workspace = s.to_string();
         }
         if let Some(arr) = obj.get("buttons").and_then(JsonValue::as_array) {

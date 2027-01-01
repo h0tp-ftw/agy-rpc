@@ -4,6 +4,7 @@ mod hook;
 mod ipc;
 mod json;
 mod sidecar;
+mod state_ipc;
 mod watcher;
 
 use std::env;
@@ -33,7 +34,11 @@ fn main() {
         "--help" | "-h" => print_help(),
         "--version" | "-V" => println!("agy-rpc {}", env!("CARGO_PKG_VERSION")),
         cmd => {
-            let rest = if cmd == "sidecar" { &args[1..] } else { &args[..] };
+            let rest = if cmd == "sidecar" {
+                &args[1..]
+            } else {
+                &args[..]
+            };
             let mut opts = SidecarOpts::default();
             let mut i = 0;
             while i < rest.len() {
@@ -104,7 +109,10 @@ mod tests {
         assert_eq!(describe_tool_action("run_command"), "Running commands");
         assert_eq!(describe_tool_action("browser_click"), "Using browser agent");
         assert_eq!(describe_tool_action("call_mcp_tool"), "Calling MCP tools");
-        assert_eq!(describe_tool_action("unknown_secret_tool"), "Running a tool");
+        assert_eq!(
+            describe_tool_action("unknown_secret_tool"),
+            "Running a tool"
+        );
     }
 
     #[test]
@@ -269,7 +277,12 @@ mod tests {
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].opcode, OP_FRAME);
         assert_eq!(
-            frames[0].data.as_ref().unwrap().get("idx").and_then(JsonValue::as_i64),
+            frames[0]
+                .data
+                .as_ref()
+                .unwrap()
+                .get("idx")
+                .and_then(JsonValue::as_i64),
             Some(1)
         );
         assert_eq!(frames[1].opcode, OP_PING);
@@ -361,9 +374,11 @@ mod tests {
                         OP_PONG => saw_pong = true,
                         OP_FRAME => {
                             if let Some(d) = frame.data {
-                                if d.get("cmd").and_then(JsonValue::as_str) == Some("SET_ACTIVITY") {
+                                if d.get("cmd").and_then(JsonValue::as_str) == Some("SET_ACTIVITY")
+                                {
                                     saw_set = true;
-                                    let nonce = d.get("nonce").and_then(JsonValue::as_str).unwrap_or("");
+                                    let nonce =
+                                        d.get("nonce").and_then(JsonValue::as_str).unwrap_or("");
                                     let resp = format!(
                                         r#"{{"cmd":"SET_ACTIVITY","evt":null,"nonce":"{}","data":null}}"#,
                                         nonce
@@ -417,8 +432,8 @@ mod tests {
         use std::os::windows::io::FromRawHandle;
         use std::thread;
 
-        type Handle = *mut c_void;
-        const INVALID_HANDLE_VALUE: Handle = -1isize as Handle;
+        type Handle = isize;
+        const INVALID_HANDLE_VALUE: Handle = -1;
         const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
         const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
         const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
@@ -457,15 +472,14 @@ mod tests {
                 std::ptr::null_mut(),
             )
         };
-        assert!(!raw_handle.is_null() && raw_handle != INVALID_HANDLE_VALUE);
-        let handle_usize = raw_handle as usize;
+        assert!(raw_handle != 0 && raw_handle != INVALID_HANDLE_VALUE);
 
         let server = thread::spawn(move || {
-            let handle = handle_usize as Handle;
+            let handle = raw_handle;
             unsafe {
                 ConnectNamedPipe(handle, std::ptr::null_mut());
             }
-            let mut file = unsafe { File::from_raw_handle(handle) };
+            let mut file = unsafe { File::from_raw_handle(handle as *mut c_void) };
             let mut dec = FrameDecoder::new();
             let mut buf = [0u8; 4096];
             let mut saw_pong = false;
@@ -489,9 +503,11 @@ mod tests {
                         OP_PONG => saw_pong = true,
                         OP_FRAME => {
                             if let Some(d) = frame.data {
-                                if d.get("cmd").and_then(JsonValue::as_str) == Some("SET_ACTIVITY") {
+                                if d.get("cmd").and_then(JsonValue::as_str) == Some("SET_ACTIVITY")
+                                {
                                     set_count += 1;
-                                    let nonce = d.get("nonce").and_then(JsonValue::as_str).unwrap_or("");
+                                    let nonce =
+                                        d.get("nonce").and_then(JsonValue::as_str).unwrap_or("");
                                     let resp = format!(
                                         r#"{{"cmd":"SET_ACTIVITY","evt":null,"nonce":"{}","data":null}}"#,
                                         nonce
@@ -516,7 +532,9 @@ mod tests {
         });
 
         let mut client = DiscordIpcClient::new("123456789012345678");
-        let connected = client.connect(Some(&[pipe_path.clone()])).unwrap();
+        let connected = client
+            .connect(Some(std::slice::from_ref(&pipe_path)))
+            .unwrap();
         assert_eq!(connected, pipe_path);
 
         let act = Activity {
@@ -533,5 +551,138 @@ mod tests {
         assert!(saw_pong);
         assert_eq!(set_count, 2);
         assert!(saw_close);
+    }
+
+    #[test]
+    fn test_utf8_multibyte_asset_and_button_safety() {
+        let cfg = Config {
+            large_image: "🚀日本語".into(),
+            small_image: "🔥é".into(),
+            buttons: vec![
+                crate::config::ButtonConfig {
+                    label: "🚀 Launch".into(),
+                    url: "🚀not-http".into(),
+                },
+                crate::config::ButtonConfig {
+                    label: "Docs".into(),
+                    url: "HTTPS://antigravity.google".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        let state = StateSnapshot {
+            version: 1,
+            status: "active".into(),
+            action: "Editing code".into(),
+            workspace_name: "🦀-プロジェクト-".repeat(20),
+            model_name: "Gemini 3.6 Flash".into(),
+            conversation_id: "conv-1".into(),
+            event_name: "PreInvocation".into(),
+            updated_at: 1_760_000_000_000,
+        };
+        let act = build_activity(Some(&state), &cfg, 1_760_000_000_000, 1_760_000_000_000);
+        assert!(act.details.chars().count() <= 128);
+        assert!(act.state.chars().count() <= 128);
+        let assets = act.assets.expect("assets present");
+        assert_eq!(assets.large_image.as_deref(), Some("🚀日本語"));
+        assert_eq!(assets.small_image.as_deref(), Some("🔥é"));
+        assert_eq!(act.buttons.len(), 1);
+        assert_eq!(act.buttons[0].label, "Docs");
+    }
+
+    #[test]
+    fn test_stream_parser_surrogate_pairs_and_many_workspaces() {
+        let raw = r#"{
+            "event": "PreInvocation",
+            "model": "claude-3-7-sonnet",
+            "workspace_roots": [
+                "C:\\w\\1","C:\\w\\2","C:\\w\\3","C:\\w\\4",
+                "C:\\w\\5","C:\\w\\6","C:\\w\\7","C:\\w\\8",
+                "C:\\w\\9","C:\\w\\10","C:\\w\\11","C:\\w\\12",
+                "C:\\w\\13","C:\\w\\14","C:\\w\\15","C:\\w\\16",
+                "C:\\w\\\uD83D\uDE80rocket"
+            ]
+        }"#;
+        let v = json::parse(raw).expect("valid json");
+        let roots = v.get("workspace_roots").and_then(|x| x.as_array()).unwrap();
+        assert_eq!(roots.len(), 17);
+        assert_eq!(roots[16].as_str(), Some("C:\\w\\🚀rocket"));
+    }
+
+    #[test]
+    fn test_activity_write_json_matches_to_json() {
+        let act = Activity {
+            details: "Editing \"main.rs\" \\ 🚀".into(),
+            state: "Workspace: agy-rpc".into(),
+            start_timestamp: 1_760_000_000,
+            assets: Some(crate::activity::ActivityAssets {
+                large_image: Some("google-antigravity-icon-full-color".into()),
+                large_text: Some("Google Antigravity 2".into()),
+                small_image: Some("rust".into()),
+                small_text: Some("Rust".into()),
+            }),
+            buttons: vec![crate::config::ButtonConfig {
+                label: "Try Antigravity".into(),
+                url: "https://antigravity.google".into(),
+            }],
+        };
+        let mut buf = String::new();
+        act.write_json(&mut buf);
+        let parsed = json::parse(&buf).expect("write_json produces valid JSON");
+        assert_eq!(parsed, act.to_json());
+    }
+
+    #[test]
+    fn test_frame_decoder_rejects_oversized_frame() {
+        let mut dec = FrameDecoder::new();
+        let mut header = [0u8; 8];
+        header[0..4].copy_from_slice(&1u32.to_le_bytes());
+        header[4..8].copy_from_slice(&((MAX_FRAME_BYTES as u32) + 1).to_le_bytes());
+        let res = dec.push(&header);
+        assert_eq!(res.len(), 1);
+        assert!(res[0].is_err());
+    }
+
+    #[test]
+    fn test_state_ipc_and_hook_zero_disk_io_roundtrip() {
+        use crate::state_ipc::StateIpcServer;
+        use crate::watcher::{DirWatcher, WakeReason};
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!(
+            "agy-rpc-ipc-zero-disk-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let mut watcher = DirWatcher::new(&dir);
+        let waker = watcher.waker();
+        let mut server = StateIpcServer::start(&dir, None, Arc::new(move || waker.wake()))
+            .expect("StateIpcServer should start cleanly");
+
+        let payload = r#"{"hookEventName":"PreInvocation","modelName":"gemini-2.5-pro","workspacePaths":["C:\\Users\\dev\\agy-rpc"]}"#;
+        let state_file = dir.join("state.json");
+        let out = process_hook_reader(Cursor::new(payload), &state_file, 1_760_000_000_500);
+        assert_eq!(out, "{}\n");
+
+        let reason = watcher.wait(Duration::from_secs(2));
+        assert_eq!(reason, WakeReason::IpcWakeup);
+
+        let raw_snap = server
+            .take_latest()
+            .expect("IPC snapshot should be present");
+        let parsed = json::parse(&raw_snap).expect("snapshot is valid JSON");
+        let snap = StateSnapshot::from_json(&parsed).expect("valid state snapshot");
+        assert_eq!(snap.status, "working");
+        assert_eq!(snap.model_name, "gemini-2.5-pro");
+        assert_eq!(snap.workspace_name, "agy-rpc");
+        assert_eq!(snap.updated_at, 1_760_000_000_500);
+
+        // Hot-path hook event must NOT create state.json on disk when IPC succeeded.
+        assert!(!state_file.exists());
+
+        server.shutdown();
+        let _ = fs::remove_dir_all(&dir);
     }
 }

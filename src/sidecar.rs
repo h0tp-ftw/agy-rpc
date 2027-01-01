@@ -2,16 +2,19 @@ use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::activity::build_activity;
+use crate::activity::{build_activity, Activity};
 use crate::config::{
     get_config_file_path, get_state_dir, get_state_file_path, is_valid_client_id, load_config,
     now_ms, now_sec, read_state_safe, Config, StateSnapshot,
 };
 use crate::ipc::{default_candidate_pipe_paths, DiscordIpcClient};
-use crate::watcher::DirWatcher;
+use crate::json;
+use crate::state_ipc::StateIpcServer;
+use crate::watcher::{wake_raw_handle, DirWatcher, WakeReason};
 
 const MIN_UPDATE_INTERVAL: Duration = Duration::from_secs(5);
 const INITIAL_RETRY: Duration = Duration::from_secs(2);
@@ -20,6 +23,7 @@ const CONNECTED_HEARTBEAT_CAP: Duration = Duration::from_secs(10);
 const DEBOUNCE_DELAY: Duration = Duration::from_millis(120);
 
 static SHUTDOWN_FLAG: AtomicBool = AtomicBool::new(false);
+static SHUTDOWN_WAKE_HANDLE: AtomicIsize = AtomicIsize::new(-1);
 
 #[cfg(windows)]
 fn install_signal_handlers() {
@@ -33,6 +37,10 @@ fn install_signal_handlers() {
 
     unsafe extern "system" fn ctrl_handler(_ctrl_type: u32) -> i32 {
         SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
+        let h = SHUTDOWN_WAKE_HANDLE.load(Ordering::Acquire);
+        if h > 0 {
+            wake_raw_handle(h);
+        }
         1
     }
 
@@ -48,6 +56,10 @@ fn install_signal_handlers() {
     }
     extern "C" fn handle_sig(_sig: i32) {
         SHUTDOWN_FLAG.store(true, Ordering::SeqCst);
+        let fd = SHUTDOWN_WAKE_HANDLE.load(Ordering::Acquire);
+        if fd >= 0 {
+            wake_raw_handle(fd);
+        }
     }
     const SIGINT: i32 = 2;
     const SIGTERM: i32 = 15;
@@ -90,6 +102,40 @@ fn log_err(msg: &str) {
     let _ = err.flush();
 }
 
+pub fn merge_ipc_snapshot(
+    incoming: StateSnapshot,
+    current: Option<&StateSnapshot>,
+) -> StateSnapshot {
+    let Some(prev) = current else {
+        return incoming;
+    };
+    if incoming.updated_at < prev.updated_at {
+        return prev.clone();
+    }
+    StateSnapshot {
+        version: incoming.version,
+        status: incoming.status,
+        event_name: incoming.event_name,
+        action: incoming.action,
+        workspace_name: if incoming.workspace_name.is_empty() {
+            prev.workspace_name.clone()
+        } else {
+            incoming.workspace_name
+        },
+        model_name: if incoming.model_name.is_empty() {
+            prev.model_name.clone()
+        } else {
+            incoming.model_name
+        },
+        conversation_id: if incoming.conversation_id.is_empty() {
+            prev.conversation_id.clone()
+        } else {
+            incoming.conversation_id
+        },
+        updated_at: incoming.updated_at,
+    }
+}
+
 pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
     let state_dir = get_state_dir();
     let state_file = get_state_file_path(&state_dir);
@@ -104,7 +150,10 @@ pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
     if opts.dry_run {
         log(&format!("stateDir={}", state_dir.display()));
         log(&format!("configFile={}", config_file.display()));
-        log(&format!("clientIdConfigured={}", is_valid_client_id(&config.client_id)));
+        log(&format!(
+            "clientIdConfigured={}",
+            is_valid_client_id(&config.client_id)
+        ));
         let _ = writeln!(io::stdout(), "{}", activity.to_json().to_json_pretty());
         return Ok(());
     }
@@ -120,13 +169,34 @@ pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
         let pipe = client.connect(None)?;
         log(&format!("Connected to {}", pipe));
         client.set_activity(&activity)?;
-        log(&format!("Published activity: {} | {}", activity.details, activity.state));
+        log(&format!(
+            "Published activity: {} | {}",
+            activity.details, activity.state
+        ));
         client.close(false);
         return Ok(());
     }
 
+    let mut watcher = DirWatcher::new(&state_dir);
+    SHUTDOWN_WAKE_HANDLE.store(watcher.raw_wake_handle(), Ordering::Release);
     install_signal_handlers();
-    let watcher = DirWatcher::new(&state_dir);
+    let waker = watcher.waker();
+    let ipc_shutdown = Arc::new(AtomicBool::new(false));
+    let mut state_ipc = match StateIpcServer::start(
+        &state_dir,
+        Some(Arc::clone(&ipc_shutdown)),
+        Arc::new(move || waker.wake()),
+    ) {
+        Ok(srv) => Some(srv),
+        Err(e) => {
+            log_err(&format!(
+                "Direct hook IPC unavailable ({}); falling back to state.json watcher",
+                e
+            ));
+            None
+        }
+    };
+
     log(&format!("Started (stateDir={})", state_dir.display()));
 
     let mut daemon = DaemonState {
@@ -143,7 +213,8 @@ pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
         client: None,
         active_client_id: String::new(),
         last_pipe_path: None,
-        last_sent_sig: String::new(),
+        last_sent_activity: None,
+        pending_update: false,
         last_send_at: None,
         retry_delay: INITIAL_RETRY,
         next_reconnect_at: None,
@@ -151,11 +222,20 @@ pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
         missing_id_logged: false,
     };
 
-    // Capture initial file stamps so we only re-read when files change.
     daemon.config_stamp = stat_file(&daemon.config_file);
     daemon.state_stamp = stat_file(&daemon.state_file);
 
     while !SHUTDOWN_FLAG.load(Ordering::SeqCst) {
+        if let Some(srv) = state_ipc.as_ref() {
+            if let Some(raw) = srv.take_latest() {
+                if let Ok(val) = json::parse(&raw) {
+                    if let Some(incoming) = StateSnapshot::from_json(&val) {
+                        daemon.state = Some(merge_ipc_snapshot(incoming, daemon.state.as_ref()));
+                    }
+                }
+            }
+        }
+
         daemon.refresh_if_changed();
         daemon.step();
 
@@ -164,14 +244,18 @@ pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {
         }
 
         let wait_duration = daemon.next_wait_duration();
-        let fs_changed = watcher.wait(wait_duration);
-        if fs_changed && !SHUTDOWN_FLAG.load(Ordering::SeqCst) {
-            // Brief debounce to coalesce atomic temp-file + rename bursts.
-            std::thread::sleep(DEBOUNCE_DELAY);
+        let reason = watcher.wait(wait_duration);
+        if reason == WakeReason::DirChanged && !SHUTDOWN_FLAG.load(Ordering::SeqCst) {
+            // Brief interruptible debounce to coalesce atomic temp-file + rename bursts.
+            let _ = watcher.wait(DEBOUNCE_DELAY);
         }
     }
 
+    SHUTDOWN_WAKE_HANDLE.store(-1, Ordering::Release);
     log("Shutting down");
+    if let Some(mut srv) = state_ipc.take() {
+        srv.shutdown();
+    }
     if let Some(mut client) = daemon.client.take() {
         client.close(true);
     }
@@ -192,7 +276,8 @@ struct DaemonState {
     client: Option<DiscordIpcClient>,
     active_client_id: String,
     last_pipe_path: Option<String>,
-    last_sent_sig: String,
+    last_sent_activity: Option<Activity>,
+    pending_update: bool,
     last_send_at: Option<Instant>,
     retry_delay: Duration,
     next_reconnect_at: Option<Instant>,
@@ -215,7 +300,15 @@ impl DaemonState {
         let st_stamp = stat_file(&self.state_file);
         if st_stamp != self.state_stamp {
             self.state_stamp = st_stamp;
-            self.state = read_state_safe(&self.state_file);
+            if let Some(disk_state) = read_state_safe(&self.state_file) {
+                let newer_than_mem = self
+                    .state
+                    .as_ref()
+                    .is_none_or(|mem| disk_state.updated_at >= mem.updated_at);
+                if newer_than_mem {
+                    self.state = Some(disk_state);
+                }
+            }
         }
     }
 
@@ -231,7 +324,8 @@ impl DaemonState {
             if let Some(mut client) = self.client.take() {
                 client.close(true);
                 self.active_client_id.clear();
-                self.last_sent_sig.clear();
+                self.last_sent_activity = None;
+                self.pending_update = false;
             }
             return;
         }
@@ -243,17 +337,21 @@ impl DaemonState {
                 client.close(true);
             }
             self.active_client_id.clear();
-            self.last_sent_sig.clear();
+            self.last_sent_activity = None;
+            self.pending_update = false;
             self.next_reconnect_at = None;
         }
 
-        // Drain incoming PING/CLOSE and check pipe health.
         if let Some(client) = self.client.as_mut() {
             if let Err(e) = client.drain_incoming() {
-                log(&format!("Disconnected from Discord IPC ({}); will reconnect", e));
+                log(&format!(
+                    "Disconnected from Discord IPC ({}); will reconnect",
+                    e
+                ));
                 self.client = None;
                 self.active_client_id.clear();
-                self.last_sent_sig.clear();
+                self.last_sent_activity = None;
+                self.pending_update = false;
                 self.schedule_reconnect();
                 return;
             }
@@ -277,13 +375,14 @@ impl DaemonState {
             self.session_start_sec,
             now_ms(),
         );
-        let sig = activity.to_json().to_json_string();
-        if sig == self.last_sent_sig {
+        if self.last_sent_activity.as_ref() == Some(&activity) {
+            self.pending_update = false;
             return;
         }
 
         if let Some(last) = self.last_send_at {
             if last.elapsed() < MIN_UPDATE_INTERVAL {
+                self.pending_update = true;
                 return;
             }
         }
@@ -291,15 +390,18 @@ impl DaemonState {
         if let Some(client) = self.client.as_mut() {
             match client.set_activity(&activity) {
                 Ok(()) => {
-                    self.last_sent_sig = sig;
+                    self.last_sent_activity = Some(activity);
+                    self.pending_update = false;
                     self.last_send_at = Some(Instant::now());
                 }
                 Err(e) => {
                     log_err(&format!("Failed to update activity: {}", e));
+                    self.pending_update = true;
                     if !client.is_connected() {
                         self.client = None;
                         self.active_client_id.clear();
-                        self.last_sent_sig.clear();
+                        self.last_sent_activity = None;
+                        self.pending_update = false;
                         self.schedule_reconnect();
                     }
                 }
@@ -326,13 +428,17 @@ impl DaemonState {
                 self.retry_delay = INITIAL_RETRY;
                 self.next_reconnect_at = None;
                 self.waiting_logged = false;
-                self.last_sent_sig.clear();
-                self.last_send_at = None; // Allow immediate initial publish.
+                self.last_sent_activity = None;
+                self.pending_update = false;
+                self.last_send_at = None;
             }
             Err(e) => {
                 if !self.waiting_logged {
                     self.waiting_logged = true;
-                    log(&format!("Discord client not ready ({}); retrying in background", e));
+                    log(&format!(
+                        "Discord client not ready ({}); retrying in background",
+                        e
+                    ));
                 }
                 self.schedule_reconnect();
             }
@@ -354,23 +460,14 @@ impl DaemonState {
             wait = wait.min(rem.max(Duration::from_millis(50)));
         }
 
-        // If an activity update was rate-limited, wake as soon as the 5s window clears.
         if self.client.is_some() {
-            let activity = build_activity(
-                self.state.as_ref(),
-                &self.config,
-                self.session_start_sec,
-                now_ms(),
-            );
-            let sig = activity.to_json().to_json_string();
-            if sig != self.last_sent_sig {
+            if self.pending_update {
                 if let Some(last) = self.last_send_at {
                     let rem = MIN_UPDATE_INTERVAL.saturating_sub(last.elapsed());
                     wait = wait.min(rem.max(Duration::from_millis(50)));
                 }
             }
 
-            // Schedule exact wakeup for idleTimeoutSeconds and 4x workspace-clear transitions.
             if let Some(st) = &self.state {
                 if st.updated_at > 0 {
                     let age_ms = (now_ms() - st.updated_at).max(0);
@@ -379,13 +476,13 @@ impl DaemonState {
                         let rem = Duration::from_millis((idle_ms - age_ms) as u64 + 50);
                         wait = wait.min(rem);
                     } else if age_ms < idle_ms.saturating_mul(4) {
-                        let rem = Duration::from_millis((idle_ms.saturating_mul(4) - age_ms) as u64 + 50);
+                        let rem =
+                            Duration::from_millis((idle_ms.saturating_mul(4) - age_ms) as u64 + 50);
                         wait = wait.min(rem);
                     }
                 }
             }
 
-            // Periodically check PeekNamedPipe / UDS for OP_PING or Discord close (zero disk I/O).
             wait = wait.min(CONNECTED_HEARTBEAT_CAP);
         }
 
