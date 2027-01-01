@@ -2,7 +2,7 @@
 name = "agy-rpc"
 version = "0.3.0"
 edition = "2021"
-license = "MIT"
+license-file = "LICENSE"
 description = "Ultra-lightweight Discord Rich Presence plugin & sidecar for Google Antigravity 2"
 repository = "https://github.com/h0tp-ftw/agy-rpc"
 homepage = "https://github.com/h0tp-ftw/agy-rpc#readme"
