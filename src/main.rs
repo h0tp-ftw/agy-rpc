@@ -217,7 +217,7 @@ mod tests {
         assert_eq!(active.start_timestamp.to_string().len(), 10);
         assert_eq!(
             active.assets.as_ref().unwrap().large_image.as_deref(),
-            Some("antigravity")
+            Some(DEFAULT_LARGE_IMAGE)
         );
 
         let mut stale_state = state;
@@ -253,6 +253,12 @@ mod tests {
 
         let from_cli = load_config(&tmp, None, "333333333333333333");
         assert_eq!(from_cli.client_id, "333333333333333333");
+
+        let empty_dir = tmp.join("empty");
+        fs::create_dir_all(&empty_dir).unwrap();
+        let from_default = load_config(&empty_dir, None, "");
+        assert_eq!(from_default.client_id, DEFAULT_CLIENT_ID);
+        assert_eq!(from_default.large_image, DEFAULT_LARGE_IMAGE);
 
         let _ = fs::remove_dir_all(&tmp);
     }
