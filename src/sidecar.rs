@@ -79,11 +79,15 @@ fn stat_file(path: &Path) -> Option<FileStamp> {
 }
 
 fn log(msg: &str) {
-    let _ = writeln!(io::stdout(), "[discord-rpc] {}", msg);
+    let mut out = io::stdout();
+    let _ = writeln!(out, "[discord-rpc] {}", msg);
+    let _ = out.flush();
 }
 
 fn log_err(msg: &str) {
-    let _ = writeln!(io::stderr(), "[discord-rpc] {}", msg);
+    let mut err = io::stderr();
+    let _ = writeln!(err, "[discord-rpc] {}", msg);
+    let _ = err.flush();
 }
 
 pub fn run_sidecar(opts: SidecarOpts) -> Result<(), String> {

@@ -11,7 +11,7 @@ A **zero-dependency Rust** **Antigravity App (Antigravity 2) plugin** that broad
 
 ## Prerequisites
 
-- **Rust toolchain** (`cargo` / `rustc`) to build and install `agy-rpc` onto your `PATH` (typically `~/.cargo/bin`)
+- **Rust toolchain** (`cargo` / `rustc`) to compile the local `agy-rpc` binary
 - **Discord desktop** or **Vesktop** (with arRPC enabled — default on)
 - A **Discord Application ID (Client ID)** — takes ~1 minute:
   1. Open <https://discord.com/developers/applications> and click **New Application**.
@@ -21,15 +21,23 @@ A **zero-dependency Rust** **Antigravity App (Antigravity 2) plugin** that broad
 
 ## Build, Install & Enable
 
-1. Clone this repository, install the native binary, and install the plugin globally:
+1. Clone this repository, build and bundle the native binary into the plugin, and install globally:
 
+   **Windows (PowerShell):**
+   ```powershell
+   git clone https://github.com/h0tp-ftw/agy-rpc.git
+   cd agy-rpc
+   .\scripts\install.ps1
+   ```
+
+   **macOS / Linux:**
    ```bash
    git clone https://github.com/h0tp-ftw/agy-rpc.git
    cd agy-rpc
-   cargo install --path .
-   agy plugin validate --strict .
-   agy plugin install .
+   ./scripts/install.sh
    ```
+
+   *(The install script compiles `target/release/agy-rpc(.exe)`, copies it into `sidecars/discord_rpc/` so Antigravity 2 can launch it directly without relying on `PATH`, validates the plugin, and runs `agy plugin install .`.)*
 
 2. Open **Antigravity 2 → Plugins → Installed**, find **Discord Rich Presence**, click **⋮ → Enable**.
 3. Because the sidecar declares a required `DISCORD_CLIENT_ID` argument, Antigravity will prompt you with a **Set up** dialog — paste your **Application ID** and confirm.

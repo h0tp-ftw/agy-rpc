@@ -1,4 +1,6 @@
 /target/
+sidecars/discord_rpc/agy-rpc
+sidecars/discord_rpc/agy-rpc.exe
 *.log
 *.tmp
 .DS_Store
