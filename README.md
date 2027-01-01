@@ -5,7 +5,7 @@
 <h1>agy-rpc</h1>
 
 <p>
-  Discord Rich Presence for Google Antigravity 2 in a single 282 KiB native Rust binary.
+  Discord Rich Presence for Google Antigravity, in Rust
 </p>
 
 <p>
@@ -26,7 +26,7 @@
 
 ## Quick start
 
-Install into Google Antigravity 2 with one command. You do not need `git`, Rust, or a Discord Developer Portal app:
+Install into Google Antigravity with one command:
 
 ```bash
 agy plugin install https://github.com/h0tp-ftw/agy-rpc
