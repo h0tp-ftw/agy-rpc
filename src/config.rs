@@ -9,6 +9,8 @@ use crate::json::{self, JsonValue};
 pub const APP_DIR_NAME: &str = "antigravity-discord-rpc";
 pub const DEFAULT_CLIENT_ID: &str = "1516436726841606345";
 pub const DEFAULT_LARGE_IMAGE: &str = "google-antigravity-icon-full-color";
+pub const DEFAULT_BUTTON_LABEL: &str = "Get agy-rpc";
+pub const DEFAULT_BUTTON_URL: &str = "https://github.com/h0tp-ftw/agy-rpc";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ButtonConfig {
@@ -53,8 +55,8 @@ impl Default for Config {
             active_details_template: "Working in {workspace}".into(),
             active_details_no_workspace: "Agent is working".into(),
             buttons: vec![ButtonConfig {
-                label: "Try Antigravity".into(),
-                url: "https://antigravity.google".into(),
+                label: DEFAULT_BUTTON_LABEL.into(),
+                url: DEFAULT_BUTTON_URL.into(),
             }],
         }
     }

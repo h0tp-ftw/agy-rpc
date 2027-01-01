@@ -628,14 +628,22 @@ mod tests {
                 small_text: Some("Rust".into()),
             }),
             buttons: vec![crate::config::ButtonConfig {
-                label: "Try Antigravity".into(),
-                url: "https://antigravity.google".into(),
+                label: crate::config::DEFAULT_BUTTON_LABEL.into(),
+                url: crate::config::DEFAULT_BUTTON_URL.into(),
             }],
         };
         let mut buf = String::new();
         act.write_json(&mut buf);
         let parsed = json::parse(&buf).expect("write_json produces valid JSON");
         assert_eq!(parsed, act.to_json());
+    }
+
+    #[test]
+    fn test_default_config_button_points_to_plugin_repo() {
+        let cfg = Config::default();
+        assert_eq!(cfg.buttons.len(), 1);
+        assert_eq!(cfg.buttons[0].label, "Get agy-rpc");
+        assert_eq!(cfg.buttons[0].url, "https://github.com/h0tp-ftw/agy-rpc");
     }
 
     #[test]

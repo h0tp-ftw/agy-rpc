@@ -81,7 +81,7 @@ cd agy-rpc
   <tr>
     <td width="50%" valign="top">
       <h3>Zero config</h3>
-      Pre-wired with the Antigravity Discord application, full-color official artwork, and a <code>Try Antigravity</code> profile button.
+      Pre-wired with the Antigravity Discord application, full-color official artwork, and a <code>Get agy-rpc</code> profile button.
     </td>
     <td width="50%" valign="top">
       <h3>Small Rust binary</h3>
@@ -174,7 +174,7 @@ Changes to `config.json` reload live without a restart. Set `AGY_RPC_STATE_DIR` 
   "activeDetailsTemplate": "Working in {workspace}",
   "activeDetailsNoWorkspace": "Agent is working",
   "buttons": [
-    { "label": "Try Antigravity", "url": "https://antigravity.google" }
+    { "label": "Get agy-rpc", "url": "https://github.com/h0tp-ftw/agy-rpc" }
   ]
 }
 ```
@@ -200,7 +200,7 @@ Changes to `config.json` reload live without a restart. Set `AGY_RPC_STATE_DIR` 
 | `idleState` | `string` | `"Idle — ready for the next task"` | Bottom state line shown when idle. |
 | `activeDetailsTemplate` | `string` | `"Working in {workspace}"` | Detail line template when a workspace is active (`{workspace}` is replaced). |
 | `activeDetailsNoWorkspace` | `string` | `"Agent is working"` | Detail line used when `showWorkspace` is `false` or no workspace is open. |
-| `buttons` | `array` | `Try Antigravity` | Up to 2 `{ "label", "url" }` buttons (`label` ≤ 32 chars, `http://` or `https://` `url` ≤ 512 chars). Set to `[]` to hide. Discord hides or ignores your own RPC buttons on your own profile; other users can see and click them. |
+| `buttons` | `array` | `Get agy-rpc` | Up to 2 `{ "label", "url" }` buttons (`label` ≤ 32 chars, `http://` or `https://` `url` ≤ 512 chars). Set to `[]` to hide. Discord hides or ignores your own RPC buttons on your own profile; other users can see and click them. |
 
 </details>
 
