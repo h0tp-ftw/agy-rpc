@@ -408,7 +408,9 @@ mod tests {
         });
 
         let mut client = DiscordIpcClient::new("123456789012345678");
-        let connected = client.connect(Some(&[sock_path.clone()])).unwrap();
+        let connected = client
+            .connect(Some(std::slice::from_ref(&sock_path)))
+            .unwrap();
         assert_eq!(connected, sock_path);
 
         let act = Activity {

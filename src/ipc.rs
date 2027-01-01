@@ -461,10 +461,7 @@ impl DiscordIpcClient {
         }
         let mut ok_frames = Vec::new();
         for res in self.decoder.push(&buf[..n]) {
-            match res {
-                Ok(f) => ok_frames.push(f),
-                Err(e) => return Err(e),
-            }
+            ok_frames.push(res?);
         }
         Ok(ok_frames)
     }
