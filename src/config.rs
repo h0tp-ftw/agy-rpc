@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::json::{self, JsonValue};
 
 pub const APP_DIR_NAME: &str = "antigravity-discord-rpc";
+pub const DEFAULT_CLIENT_ID: &str = "1516436726841606345";
+pub const DEFAULT_LARGE_IMAGE: &str = "google-antigravity-icon-full-color";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ButtonConfig {
@@ -36,9 +38,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            client_id: String::new(),
+            client_id: DEFAULT_CLIENT_ID.into(),
             app_label: "Google Antigravity 2".into(),
-            large_image: "antigravity".into(),
+            large_image: DEFAULT_LARGE_IMAGE.into(),
             large_text: "Google Antigravity 2".into(),
             small_image: String::new(),
             small_text: String::new(),
@@ -50,7 +52,10 @@ impl Default for Config {
             idle_state: "Idle — ready for the next task".into(),
             active_details_template: "Working in {workspace}".into(),
             active_details_no_workspace: "Agent is working".into(),
-            buttons: Vec::new(),
+            buttons: vec![ButtonConfig {
+                label: "Try Antigravity".into(),
+                url: "https://antigravity.google".into(),
+            }],
         }
     }
 }
@@ -330,8 +335,10 @@ pub fn load_config(state_dir: &Path, env_client_id: Option<&str>, cli_client_id:
         arg_id.to_string()
     } else if !file_client_id.is_empty() {
         file_client_id
-    } else {
+    } else if !env_id.is_empty() {
         env_id.to_string()
+    } else {
+        DEFAULT_CLIENT_ID.to_string()
     };
 
     cfg
