@@ -9,7 +9,7 @@
 </p>
 
 <p>
-  <img src="assets/badges.svg" alt="v0.3.1 · ~282 KiB binary · ~4.1 MB RAM · 0 external crates · Win, macOS, Linux · MITNC-1.1" />
+  <img src="assets/badges.svg" alt="v0.3.2 · ~282 KiB binary · ~4.1 MB RAM · 0 external crates · Win, macOS, Linux · MITNC-1.1" />
 </p>
 
 <p>
@@ -114,7 +114,7 @@ cd agy-rpc
 
 Most Discord Rich Presence plugins bundle Node.js or poll JSON files on disk every few seconds. `agy-rpc` compiles to a single native binary:
 
-| Metric | Typical Node.js RPC sidecar | `agy-rpc` (`v0.3.1`) |
+| Metric | Typical Node.js RPC sidecar | `agy-rpc` (`v0.3.2`) |
 | :--- | :--- | :--- |
 | Memory footprint | ~45 to 65 MB RAM (Node + V8) | ~4.1 MB Working Set (~0.64 MB Private) |
 | Binary size | Node runtime + `node_modules` | ~282 KiB single binary (`281.5 KiB` Win x64) |
