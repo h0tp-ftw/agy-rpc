@@ -2,28 +2,52 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
 
-    runs-on: ${{ matrix.os }}
-
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Run Rust unit and mock IPC tests
-        run: cargo test --locked || cargo test
-
-      - name: Build size-optimized release binary
-        run: cargo build --release
-
-      - name: Dry-run activity payload
+      - name: Ensure Rust components are installed
         shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Dry-run sidecar (Unix)
+        if: runner.os != 'Windows'
         run: ./target/release/agy-rpc sidecar --dry-run
+
+      - name: Dry-run sidecar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./target/release/agy-rpc.exe sidecar --dry-run

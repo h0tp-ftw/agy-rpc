@@ -2,17 +2,17 @@
 
 A **zero-dependency Rust** **Antigravity App (Antigravity 2) plugin** that broadcasts your live Antigravity status to Discord (or Vesktop via arRPC) using the local Discord IPC pipe.
 
-- **Single ~250 KB native binary (`agy-rpc`)** — compiled from pure Rust `std` with zero external crates (`~2 MB` RSS steady-state memory, `< 5 ms` hook cold start).
-- **Event-driven sidecar daemon (`agy-rpc sidecar`)** — uses native OS directory change notifications on Windows (`FindFirstChangeNotificationW`) + exact idle-timeout scheduling for zero idle disk reads, reconnects automatically if Discord/Vesktop restarts, tracks session elapsed time, and clears your presence on exit.
-- **Streaming lifecycle hooks (`hooks.json` + `agy-rpc hook`)** — listens to `SessionStart`, `PreInvocation`, `PostToolUse`, and `Stop`, skips huge `toolCall.args` payloads without allocating them, and suppresses redundant disk writes during rapid tool bursts.
+- **Single ~250 KB native binary (`agy-rpc`)** — compiled from pure Rust `std` with zero external crates (`~3.9 MB` WorkingSet / `~0.6 MB` Private RAM, `< 5 ms` hook cold start).
+- **Event-driven sidecar daemon (`agy-rpc sidecar`)** — uses native OS directory watchers (`FindFirstChangeNotificationW` + `WaitForMultipleObjects` on Windows, `inotify` + `eventfd` on Linux, `kqueue` on macOS) + exact idle-timeout scheduling for zero idle disk reads, reconnects automatically if Discord/Vesktop restarts, tracks session elapsed time, and clears your presence on exit.
+- **Zero-disk-IO hot-path hooks (`hooks.json` + `agy-rpc hook`)** — sends `PreInvocation` and `PostToolUse` updates directly to the sidecar over a local named pipe / Unix socket with zero disk writes, streams stdin without allocating huge `toolCall.args` payloads, and falls back atomically to `state.json` when the sidecar isn't running.
 - **Privacy-first by default** — never sends prompts, conversation titles, file paths, command arguments, or URLs to Discord. Only sends workspace basename, formatted model label, and generic action categories (e.g. `Editing code`, `Running commands`).
 
 > **Note:** Antigravity sidecars run only in the **Antigravity App (2.x)** from global plugins (`~/.gemini/config/plugins/`), not from workspace plugins or the IDE/CLI.
 
 ## Prerequisites
 
-- **Rust toolchain** (`cargo` / `rustc`) to compile the local `agy-rpc` binary
 - **Discord desktop** or **Vesktop** (with arRPC enabled — default on)
+- **Rust toolchain** (`cargo` / `rustc`) — *optional*: the install scripts automatically download a SHA-256 verified prebuilt binary from GitHub Releases if `cargo` is not installed (or when `-Prebuilt` / `--prebuilt` is passed).
 - A **Discord Application ID (Client ID)** — takes ~1 minute:
   1. Open <https://discord.com/developers/applications> and click **New Application**.
   2. Name it **`Antigravity`** (this becomes the bold title line on your Discord profile).
@@ -21,23 +21,23 @@ A **zero-dependency Rust** **Antigravity App (Antigravity 2) plugin** that broad
 
 ## Build, Install & Enable
 
-1. Clone this repository, build and bundle the native binary into the plugin, and install globally:
+1. Clone this repository and run the installer (bundles `agy-rpc` into `sidecars/discord_rpc/`, installs `agy-rpc` onto your user `PATH` for hooks, validates, and installs the plugin):
 
    **Windows (PowerShell):**
    ```powershell
    git clone https://github.com/h0tp-ftw/agy-rpc.git
    cd agy-rpc
-   .\scripts\install.ps1
+   .\scripts\install.ps1            # builds from source (auto-downloads prebuilt if cargo is missing)
+   .\scripts\install.ps1 -Prebuilt  # force SHA-256 verified GitHub Release binary
    ```
 
    **macOS / Linux:**
    ```bash
    git clone https://github.com/h0tp-ftw/agy-rpc.git
    cd agy-rpc
-   ./scripts/install.sh
+   ./scripts/install.sh             # builds from source (auto-downloads prebuilt if cargo is missing)
+   ./scripts/install.sh --prebuilt  # force SHA-256 verified GitHub Release binary
    ```
-
-   *(The install script compiles `target/release/agy-rpc(.exe)`, copies it into `sidecars/discord_rpc/` so Antigravity 2 can launch it directly without relying on `PATH`, validates the plugin, and runs `agy plugin install .`.)*
 
 2. Open **Antigravity 2 → Plugins → Installed**, find **Discord Rich Presence**, click **⋮ → Enable**.
 3. Because the sidecar declares a required `DISCORD_CLIENT_ID` argument, Antigravity will prompt you with a **Set up** dialog — paste your **Application ID** and confirm.

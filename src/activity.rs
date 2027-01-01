@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
+use std::fmt::Write as FmtWrite;
 
 use crate::config::{ButtonConfig, Config, StateSnapshot};
-use crate::json::{HookPayload, JsonValue};
+use crate::json::{write_escaped_string, HookPayload, JsonValue};
 
 pub const DISCORD_TEXT_MIN: usize = 2;
 pub const DISCORD_TEXT_MAX: usize = 128;
@@ -27,13 +28,73 @@ pub struct Activity {
 }
 
 impl Activity {
+    /// Direct zero-`BTreeMap` JSON serialization for hot-path IPC frames.
+    pub fn write_json(&self, out: &mut String) {
+        out.push_str("{\"details\":");
+        write_escaped_string(out, &self.details);
+        out.push_str(",\"state\":");
+        write_escaped_string(out, &self.state);
+        out.push_str(",\"timestamps\":{\"start\":");
+        let _ = write!(out, "{}", self.start_timestamp);
+        out.push('}');
+
+        if let Some(assets) = &self.assets {
+            let has_any = assets.large_image.is_some()
+                || assets.large_text.is_some()
+                || assets.small_image.is_some()
+                || assets.small_text.is_some();
+            if has_any {
+                out.push_str(",\"assets\":{");
+                let mut first = true;
+                let mut push_field = |k: &str, v: &Option<String>| {
+                    if let Some(val) = v {
+                        if !first {
+                            out.push(',');
+                        }
+                        first = false;
+                        out.push('"');
+                        out.push_str(k);
+                        out.push_str("\":");
+                        write_escaped_string(out, val);
+                    }
+                };
+                push_field("large_image", &assets.large_image);
+                push_field("large_text", &assets.large_text);
+                push_field("small_image", &assets.small_image);
+                push_field("small_text", &assets.small_text);
+                out.push('}');
+            }
+        }
+
+        if !self.buttons.is_empty() {
+            out.push_str(",\"buttons\":[");
+            for (i, b) in self.buttons.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"label\":");
+                write_escaped_string(out, &b.label);
+                out.push_str(",\"url\":");
+                write_escaped_string(out, &b.url);
+                out.push('}');
+            }
+            out.push(']');
+        }
+
+        out.push('}');
+    }
+
+    /// Structured `JsonValue` representation (used for `--dry-run` pretty output).
     pub fn to_json(&self) -> JsonValue {
         let mut map = BTreeMap::new();
         map.insert("details".into(), JsonValue::String(self.details.clone()));
         map.insert("state".into(), JsonValue::String(self.state.clone()));
 
         let mut ts = BTreeMap::new();
-        ts.insert("start".into(), JsonValue::Number(self.start_timestamp as f64));
+        ts.insert(
+            "start".into(),
+            JsonValue::Number(self.start_timestamp as f64),
+        );
         map.insert("timestamps".into(), JsonValue::Object(ts));
 
         if let Some(assets) = &self.assets {
@@ -73,6 +134,13 @@ impl Activity {
     }
 }
 
+#[inline]
+fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
+    s.as_bytes()
+        .get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
+}
+
 pub fn sanitize_text(value: &str, max_len: usize) -> String {
     let mut cleaned = String::with_capacity(value.len().min(max_len));
     let mut prev_space = true;
@@ -105,14 +173,11 @@ pub fn extract_workspace_name(workspace_paths: &[String]) -> String {
     let Some(first) = workspace_paths.first() else {
         return String::new();
     };
-    let trimmed = first.trim().trim_end_matches(|c| c == '\\' || c == '/');
+    let trimmed = first.trim().trim_end_matches(['\\', '/']);
     if trimmed.is_empty() {
         return String::new();
     }
-    let base = trimmed
-        .rsplit(|c| c == '\\' || c == '/')
-        .next()
-        .unwrap_or("");
+    let base = trimmed.rsplit(['\\', '/']).next().unwrap_or("");
     sanitize_text(base, 64)
 }
 
@@ -125,43 +190,89 @@ pub fn format_model_name(raw_model: &str) -> String {
         return "Auto".into();
     }
 
-    let parts: Vec<String> = trimmed
+    let tokens: Vec<&str> = trimmed
         .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
         .filter(|s| !s.is_empty())
-        .map(|token| {
-            if is_version_token(token) {
-                return token.to_string();
-            }
-            if token.eq_ignore_ascii_case("xhigh") {
-                return "XHigh".into();
-            }
-            if matches!(
-                token.to_ascii_lowercase().as_str(),
-                "low" | "medium" | "high" | "flash" | "lite" | "pro" | "ultra" | "mini" | "nano"
-            ) {
-                let mut chars = token.chars();
-                if let Some(first) = chars.next() {
-                    return format!("{}{}", first.to_ascii_uppercase(), chars.as_str().to_ascii_lowercase());
-                }
-            }
-            let mut chars = token.chars();
-            if let Some(first) = chars.next() {
-                format!("{}{}", first.to_uppercase(), chars.as_str())
-            } else {
-                String::new()
-            }
-        })
         .collect();
 
-    if parts.is_empty() {
+    if tokens.is_empty() {
         return String::new();
     }
 
-    let last = parts.last().map(String::as_str).unwrap_or("");
-    if parts.len() > 1 && matches!(last, "Low" | "Medium" | "High" | "XHigh") {
-        format!("{} ({})", parts[..parts.len() - 1].join(" "), last)
+    let last_effort = if tokens.len() > 1 {
+        match_effort_tier(tokens[tokens.len() - 1])
     } else {
-        parts.join(" ")
+        None
+    };
+    let main_count = if last_effort.is_some() {
+        tokens.len() - 1
+    } else {
+        tokens.len()
+    };
+
+    let mut out = String::with_capacity(trimmed.len() + 4);
+    for (i, token) in tokens[..main_count].iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        push_formatted_token(&mut out, token);
+    }
+
+    if let Some(effort) = last_effort {
+        out.push_str(" (");
+        out.push_str(effort);
+        out.push(')');
+    }
+
+    out
+}
+
+fn match_effort_tier(token: &str) -> Option<&'static str> {
+    if token.eq_ignore_ascii_case("low") {
+        Some("Low")
+    } else if token.eq_ignore_ascii_case("medium") {
+        Some("Medium")
+    } else if token.eq_ignore_ascii_case("high") {
+        Some("High")
+    } else if token.eq_ignore_ascii_case("xhigh") {
+        Some("XHigh")
+    } else {
+        None
+    }
+}
+
+fn push_formatted_token(out: &mut String, token: &str) {
+    if is_version_token(token) {
+        out.push_str(token);
+        return;
+    }
+    if token.eq_ignore_ascii_case("xhigh") {
+        out.push_str("XHigh");
+        return;
+    }
+    let is_known_word = token.eq_ignore_ascii_case("low")
+        || token.eq_ignore_ascii_case("medium")
+        || token.eq_ignore_ascii_case("high")
+        || token.eq_ignore_ascii_case("flash")
+        || token.eq_ignore_ascii_case("lite")
+        || token.eq_ignore_ascii_case("pro")
+        || token.eq_ignore_ascii_case("ultra")
+        || token.eq_ignore_ascii_case("mini")
+        || token.eq_ignore_ascii_case("nano");
+
+    let mut chars = token.chars();
+    if let Some(first) = chars.next() {
+        if is_known_word {
+            out.push(first.to_ascii_uppercase());
+            for ch in chars {
+                out.push(ch.to_ascii_lowercase());
+            }
+        } else {
+            for ch in first.to_uppercase() {
+                out.push(ch);
+            }
+            out.push_str(chars.as_str());
+        }
     }
 }
 
@@ -213,11 +324,10 @@ pub fn normalize_asset_key(value: &str) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
-    let lower_prefix = trimmed.len() >= 3
-        && (trimmed[..3].eq_ignore_ascii_case("mp:")
-            || (trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://"))
-            || (trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://")));
-    if lower_prefix {
+    let preserve_case = starts_with_ignore_ascii_case(trimmed, "mp:")
+        || starts_with_ignore_ascii_case(trimmed, "http://")
+        || starts_with_ignore_ascii_case(trimmed, "https://");
+    if preserve_case {
         trimmed.chars().take(313).collect()
     } else {
         trimmed.to_lowercase().chars().take(313).collect()
@@ -235,8 +345,8 @@ pub fn sanitize_buttons(buttons: &[ButtonConfig]) -> Vec<ButtonConfig> {
         if label.is_empty() || url.is_empty() || url.len() > DISCORD_BUTTON_URL_MAX {
             continue;
         }
-        let valid_scheme = (url.len() > 7 && url[..7].eq_ignore_ascii_case("http://"))
-            || (url.len() > 8 && url[..8].eq_ignore_ascii_case("https://"));
+        let valid_scheme = (url.len() > 7 && starts_with_ignore_ascii_case(url, "http://"))
+            || (url.len() > 8 && starts_with_ignore_ascii_case(url, "https://"));
         if !valid_scheme || url.chars().any(char::is_whitespace) {
             continue;
         }
@@ -258,7 +368,9 @@ pub fn build_state_snapshot(
     let workspace_name = if !ws.is_empty() {
         ws
     } else {
-        existing.map(|s| s.workspace_name.clone()).unwrap_or_default()
+        existing
+            .map(|s| s.workspace_name.clone())
+            .unwrap_or_default()
     };
 
     let model_name = if !payload.model_name.trim().is_empty() {
@@ -270,7 +382,9 @@ pub fn build_state_snapshot(
     let conversation_id = if !payload.conversation_id.trim().is_empty() {
         payload.conversation_id.trim().to_string()
     } else {
-        existing.map(|s| s.conversation_id.clone()).unwrap_or_default()
+        existing
+            .map(|s| s.conversation_id.clone())
+            .unwrap_or_default()
     };
 
     let (status, action) = match event_name.as_str() {
@@ -278,17 +392,14 @@ pub fn build_state_snapshot(
         "Stop" => ("idle".to_string(), String::new()),
         "PostToolUse" => {
             let desc = describe_tool_action(&payload.tool_name);
-            let act = if desc.is_empty() { "Running a tool" } else { desc };
+            let act = if desc.is_empty() {
+                "Running a tool"
+            } else {
+                desc
+            };
             ("working".to_string(), act.to_string())
         }
         "PreInvocation" => ("working".to_string(), "Thinking".to_string()),
-        "PostInvocation" => (
-            "working".to_string(),
-            existing
-                .filter(|s| !s.action.is_empty())
-                .map(|s| s.action.clone())
-                .unwrap_or_else(|| "Thinking".to_string()),
-        ),
         _ => (
             "working".to_string(),
             existing
@@ -326,7 +437,9 @@ pub fn build_activity(
     let (details_raw, state_raw) = if is_active {
         let s = state.unwrap();
         let details = if config.show_workspace && !s.workspace_name.is_empty() {
-            config.active_details_template.replace("{workspace}", &s.workspace_name)
+            config
+                .active_details_template
+                .replace("{workspace}", &s.workspace_name)
         } else {
             config.active_details_no_workspace.clone()
         };
@@ -364,11 +477,19 @@ pub fn build_activity(
 
     let details = {
         let s = sanitize_text(&details_raw, DISCORD_TEXT_MAX);
-        if s.is_empty() { "In Antigravity App".into() } else { s }
+        if s.is_empty() {
+            "In Antigravity App".into()
+        } else {
+            s
+        }
     };
     let state_line = {
         let s = sanitize_text(&state_raw, DISCORD_TEXT_MAX);
-        if s.is_empty() { "Active session".into() } else { s }
+        if s.is_empty() {
+            "Active session".into()
+        } else {
+            s
+        }
     };
 
     let large_image = normalize_asset_key(&config.large_image);

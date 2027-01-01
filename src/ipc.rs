@@ -52,12 +52,16 @@ impl FrameDecoder {
 
         while self.buf.len() - offset >= 8 {
             let opcode = u32::from_le_bytes(self.buf[offset..offset + 4].try_into().unwrap());
-            let length = u32::from_le_bytes(self.buf[offset + 4..offset + 8].try_into().unwrap()) as usize;
+            let length =
+                u32::from_le_bytes(self.buf[offset + 4..offset + 8].try_into().unwrap()) as usize;
 
             if length > MAX_FRAME_BYTES {
                 self.buf.clear();
                 self.buf.shrink_to(0);
-                out.push(Err(format!("Discord IPC frame too large: {} bytes", length)));
+                out.push(Err(format!(
+                    "Discord IPC frame too large: {} bytes",
+                    length
+                )));
                 return out;
             }
 
@@ -84,7 +88,9 @@ impl FrameDecoder {
                                 data: Some(val),
                                 raw: raw_owned,
                             })),
-                            Err(e) => out.push(Err(format!("Invalid JSON in Discord IPC frame: {}", e))),
+                            Err(e) => {
+                                out.push(Err(format!("Invalid JSON in Discord IPC frame: {}", e)))
+                            }
                         }
                     }
                 }
@@ -305,8 +311,6 @@ impl DiscordIpcClient {
         self.stream.is_some()
     }
 
-
-
     pub fn connect(&mut self, preferred_paths: Option<&[String]>) -> Result<String, String> {
         if self.client_id.is_empty() {
             return Err("Missing Discord clientId".into());
@@ -380,11 +384,15 @@ impl DiscordIpcClient {
     fn handshake(&mut self) -> Result<(), String> {
         let mut payload = BTreeMap::new();
         payload.insert("v".into(), JsonValue::Number(1.0));
-        payload.insert("client_id".into(), JsonValue::String(self.client_id.clone()));
+        payload.insert(
+            "client_id".into(),
+            JsonValue::String(self.client_id.clone()),
+        );
         self.write_frame(OP_HANDSHAKE, &JsonValue::Object(payload))?;
 
         let deadline = Instant::now() + self.handshake_timeout;
         let mut buf = [0u8; 4096];
+        let mut poll_ms = 2u64;
 
         loop {
             if Instant::now() >= deadline {
@@ -408,7 +416,11 @@ impl DiscordIpcClient {
                         return Err(msg.to_string());
                     }
                     OP_FRAME => {
-                        let evt = frame.data.as_ref().and_then(|d| d.get("evt")).and_then(JsonValue::as_str);
+                        let evt = frame
+                            .data
+                            .as_ref()
+                            .and_then(|d| d.get("evt"))
+                            .and_then(JsonValue::as_str);
                         if evt == Some("READY") {
                             ready = true;
                         } else if evt == Some("ERROR") {
@@ -428,7 +440,8 @@ impl DiscordIpcClient {
             if ready {
                 return Ok(());
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(poll_ms));
+            poll_ms = (poll_ms * 2).min(20);
         }
     }
 
@@ -484,21 +497,10 @@ impl DiscordIpcClient {
         Ok(())
     }
 
-    pub fn request(&mut self, cmd: &str, args: JsonValue) -> Result<JsonValue, String> {
-        if self.stream.is_none() {
-            return Err("Discord IPC client is not connected".into());
-        }
-        self.seq += 1;
-        let nonce = self.seq.to_string();
-
-        let mut req = BTreeMap::new();
-        req.insert("cmd".into(), JsonValue::String(cmd.to_string()));
-        req.insert("args".into(), args);
-        req.insert("nonce".into(), JsonValue::String(nonce.clone()));
-        self.write_frame(OP_FRAME, &JsonValue::Object(req))?;
-
+    fn wait_for_nonce(&mut self, cmd: &str, nonce: &str) -> Result<JsonValue, String> {
         let deadline = Instant::now() + self.request_timeout;
         let mut buf = [0u8; 4096];
+        let mut poll_ms = 1u64;
 
         loop {
             if Instant::now() >= deadline {
@@ -524,7 +526,7 @@ impl DiscordIpcClient {
                     OP_FRAME => {
                         if let Some(data) = frame.data {
                             let resp_nonce = data.get("nonce").and_then(JsonValue::as_str);
-                            if resp_nonce == Some(nonce.as_str()) {
+                            if resp_nonce == Some(nonce) {
                                 if data.get("evt").and_then(JsonValue::as_str) == Some("ERROR") {
                                     let msg = data
                                         .get("data")
@@ -544,21 +546,49 @@ impl DiscordIpcClient {
             if let Some(res) = matched {
                 return res;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(poll_ms));
+            poll_ms = (poll_ms * 2).min(10);
         }
     }
 
+    pub fn request(&mut self, cmd: &str, args: JsonValue) -> Result<JsonValue, String> {
+        if self.stream.is_none() {
+            return Err("Discord IPC client is not connected".into());
+        }
+        self.seq += 1;
+        let nonce = self.seq.to_string();
+
+        let mut req = BTreeMap::new();
+        req.insert("cmd".into(), JsonValue::String(cmd.to_string()));
+        req.insert("args".into(), args);
+        req.insert("nonce".into(), JsonValue::String(nonce.clone()));
+        self.write_frame(OP_FRAME, &JsonValue::Object(req))?;
+        self.wait_for_nonce(cmd, &nonce)
+    }
+
     pub fn set_activity(&mut self, activity: &Activity) -> Result<(), String> {
-        let mut args = BTreeMap::new();
-        args.insert("pid".into(), JsonValue::Number(std::process::id() as f64));
-        args.insert("activity".into(), activity.to_json());
-        self.request("SET_ACTIVITY", JsonValue::Object(args)).map(|_| ())
+        if self.stream.is_none() {
+            return Err("Discord IPC client is not connected".into());
+        }
+        self.seq += 1;
+        let nonce = self.seq.to_string();
+        let mut raw = String::with_capacity(256);
+        raw.push_str("{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":");
+        raw.push_str(&std::process::id().to_string());
+        raw.push_str(",\"activity\":");
+        activity.write_json(&mut raw);
+        raw.push_str("},\"nonce\":\"");
+        raw.push_str(&nonce);
+        raw.push_str("\"}");
+        self.write_raw_frame(OP_FRAME, &raw)?;
+        self.wait_for_nonce("SET_ACTIVITY", &nonce).map(|_| ())
     }
 
     pub fn clear_activity(&mut self) -> Result<(), String> {
         let mut args = BTreeMap::new();
         args.insert("pid".into(), JsonValue::Number(std::process::id() as f64));
-        self.request("SET_ACTIVITY", JsonValue::Object(args)).map(|_| ())
+        self.request("SET_ACTIVITY", JsonValue::Object(args))
+            .map(|_| ())
     }
 
     pub fn close(&mut self, clear: bool) {
@@ -571,7 +601,10 @@ impl DiscordIpcClient {
             }
             let mut payload = BTreeMap::new();
             payload.insert("v".into(), JsonValue::Number(1.0));
-            payload.insert("client_id".into(), JsonValue::String(self.client_id.clone()));
+            payload.insert(
+                "client_id".into(),
+                JsonValue::String(self.client_id.clone()),
+            );
             let _ = self.write_frame(OP_CLOSE, &JsonValue::Object(payload));
         }
         self.disconnect();
