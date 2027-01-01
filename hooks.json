@@ -3,14 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "./sidecars/discord_rpc/agy-rpc hook",
+        "command": "agy-rpc hook",
         "timeout": 5
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "./sidecars/discord_rpc/agy-rpc hook",
+        "command": "agy-rpc hook",
         "timeout": 5
       }
     ],
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "./sidecars/discord_rpc/agy-rpc hook",
+            "command": "agy-rpc hook",
             "timeout": 5
           }
         ]
@@ -29,7 +29,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "./sidecars/discord_rpc/agy-rpc hook",
+        "command": "agy-rpc hook",
         "timeout": 5
       }
     ]
