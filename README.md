@@ -3,7 +3,7 @@
   <h1>agy-rpc</h1>
   <p><strong>Ultra-lightweight Discord Rich Presence plugin &amp; sidecar for Google Antigravity 2</strong></p>
   <p>
-    <code>v0.3.0</code> ·
+    <code>v0.3.1</code> ·
     <code>~282 KiB binary</code> ·
     <code>~4.1 MB RAM</code> ·
     <code>0 external crates</code> ·
@@ -33,7 +33,7 @@ Broadcast your live **Google Antigravity 2** session to **Discord** (or **Veskto
 
 Most Discord Rich Presence plugins embed a Node.js runtime or poll JSON files on disk every few seconds. `agy-rpc` is written in pure Rust `std` with zero external crates:
 
-| Feature | Typical Node.js RPC Sidecar | `agy-rpc` (v0.3.0) |
+| Feature | Typical Node.js RPC Sidecar | `agy-rpc` (v0.3.1) |
 | :--- | :--- | :--- |
 | **Memory footprint** | ~45–65 MB RAM (Node + V8) | **~4.1 MB Working Set** (~0.64 MB Private RAM) |
 | **Binary size** | Node runtime + `node_modules` | **~282 KiB** single native binary (`281.5 KiB` Win x64) |
