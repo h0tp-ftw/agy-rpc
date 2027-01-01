@@ -5,8 +5,7 @@
 <h1>agy-rpc</h1>
 
 <p>
-  <strong>Ultra-lightweight Discord Rich Presence for Google Antigravity 2.</strong><br />
-  One command to install. Zero config. Single 282 KiB native Rust binary.
+  Discord Rich Presence for Google Antigravity, in Rust
 </p>
 
 <p>
@@ -14,7 +13,7 @@
 </p>
 
 <p>
-  <a href="#quick-start"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#preview">Preview</a> &nbsp;·&nbsp;
   <a href="#highlights">Highlights</a> &nbsp;·&nbsp;
   <a href="#benchmarks">Benchmarks</a> &nbsp;·&nbsp;
@@ -25,29 +24,29 @@
 
 </div>
 
-## Quick Start
+## Quick start
 
-Install directly into **Google Antigravity 2** in one line — no `git clone`, no Rust toolchain, and no Discord Developer Portal setup:
+Install into Google Antigravity with one command:
 
 ```bash
 agy plugin install https://github.com/h0tp-ftw/agy-rpc
 ```
 
-That's it. Here is what happens automatically:
+When you run this:
 
-1. **Global install &amp; sync** — Antigravity installs the plugin into `~/.gemini/config/plugins/discord-rpc/` and syncs it to the **Antigravity App**.
-2. **Verified auto-bootstrap** — On first launch, the launcher fetches the **SHA-256 verified** `~282 KiB` native binary for your OS from GitHub Releases and starts **enabled** immediately.
-3. **Ready out of the box** — Uses the built-in **Antigravity** Discord application (`1516436726841606345`) with the official full-color icon on both **Discord** and **Vesktop** (via arRPC).
+1. Antigravity installs the plugin into `~/.gemini/config/plugins/discord-rpc/` and syncs it to the Antigravity App.
+2. On first launch, the launcher downloads the SHA-256 verified `~282 KiB` binary for your OS from GitHub Releases and starts enabled.
+3. The plugin uses the built-in Antigravity Discord application (`1516436726841606345`) with the full-color icon on both Discord and Vesktop (via arRPC).
 
 > [!TIP]
-> If Antigravity 2 is already open, restart it or toggle **Discord Rich Presence** under **Plugins → Installed** once to start broadcasting.
+> If Antigravity 2 is already open, restart it or toggle Discord Rich Presence under Plugins > Installed once to start broadcasting.
 
 <details>
-<summary><strong>Alternative: Standalone installer or build from source</strong></summary>
+<summary>Alternative: standalone installer or build from source</summary>
 
 <br />
 
-**Windows (PowerShell):**
+Windows (PowerShell):
 
 ```powershell
 git clone https://github.com/h0tp-ftw/agy-rpc.git
@@ -56,7 +55,7 @@ cd agy-rpc
 .\scripts\install.ps1 -Prebuilt  # force SHA-256 verified GitHub Release binary
 ```
 
-**macOS / Linux (Bash):**
+macOS / Linux (Bash):
 
 ```bash
 git clone https://github.com/h0tp-ftw/agy-rpc.git
@@ -68,7 +67,7 @@ cd agy-rpc
 </details>
 
 > [!NOTE]
-> Antigravity sidecars run only in the **Antigravity App (2.x)** from global plugins (`~/.gemini/config/plugins/`), not from workspace plugins or the standalone IDE/CLI.
+> Antigravity sidecars run only in the Antigravity App (2.x) from global plugins (`~/.gemini/config/plugins/`), not from workspace plugins or the standalone IDE/CLI.
 
 ## Preview
 
@@ -81,51 +80,51 @@ cd agy-rpc
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Zero-Config Out of the Box</h3>
-      Pre-wired with the <strong>Antigravity</strong> Discord application, full-color official artwork, and a <code>Try Antigravity</code> profile button. Install once and forget it.
+      <h3>Zero config</h3>
+      Pre-wired with the Antigravity Discord application, full-color official artwork, and a <code>Try Antigravity</code> profile button.
     </td>
     <td width="50%" valign="top">
-      <h3>Featherweight Pure Rust</h3>
-      Compiled from pure Rust <code>std</code> with <strong>0 external crates</strong>. Ships as a <code>~282 KiB</code> native binary using <code>~4.1 MB</code> Working Set RAM (<code>~0.64 MB</code> Private).
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Zero Idle Disk I/O</h3>
-      Hooks stream over local IPC (Named Pipe / Unix socket) with atomic file fallback and native OS watchers (<code>FindFirstChangeNotificationW</code>, <code>inotify</code>, <code>kqueue</code>) — no polling loops.
-    </td>
-    <td width="50%" valign="top">
-      <h3>Privacy by Design</h3>
-      Prompts, conversation titles, full file paths, filenames, shell commands, and tool arguments never leave your machine. Every visible field is toggleable.
+      <h3>Small Rust binary</h3>
+      Compiled from Rust <code>std</code> with 0 external crates. The binary is <code>~282 KiB</code> and uses <code>~4.1 MB</code> Working Set RAM (<code>~0.64 MB</code> Private).
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Live Config Reload</h3>
-      Edit <code>config.json</code> to customize templates, idle timeouts, badges, or buttons — changes apply live without restarting Antigravity.
+      <h3>No idle disk polling</h3>
+      Hooks send updates over local IPC (Named Pipe or Unix socket) with an atomic file fallback and native OS watchers (<code>FindFirstChangeNotificationW</code>, <code>inotify</code>, <code>kqueue</code>).
     </td>
     <td width="50%" valign="top">
-      <h3>Cross-Platform + Vesktop</h3>
-      Prebuilt binaries for Windows x64, macOS (Apple Silicon &amp; Intel), and Linux x64. Works seamlessly with official Discord desktop and Vesktop via arRPC.
+      <h3>Local-only privacy</h3>
+      Prompts, conversation titles, full file paths, filenames, shell commands, and tool arguments stay on your machine. Every displayed field can be turned off.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Live config reload</h3>
+      Edits to <code>config.json</code> apply right away without restarting Antigravity.
+    </td>
+    <td width="50%" valign="top">
+      <h3>Cross-platform and Vesktop</h3>
+      Prebuilt binaries ship for Windows x64, macOS (Apple Silicon and Intel), and Linux x64. Works with Discord desktop and Vesktop via arRPC.
     </td>
   </tr>
 </table>
 
 ## Benchmarks
 
-Most Discord Rich Presence plugins embed a heavy runtime or poll JSON files on disk every few seconds. `agy-rpc` is built like a system utility:
+Most Discord Rich Presence plugins bundle Node.js or poll JSON files on disk every few seconds. `agy-rpc` compiles to a single native binary:
 
-| Metric | Typical Node.js RPC Sidecar | `agy-rpc` (`v0.3.1`) |
+| Metric | Typical Node.js RPC sidecar | `agy-rpc` (`v0.3.1`) |
 | :--- | :--- | :--- |
-| **Memory footprint** | ~45–65 MB RAM (Node + V8) | **~4.1 MB Working Set** (~0.64 MB Private) |
-| **Binary size** | Node runtime + `node_modules` | **~282 KiB** single native binary (`281.5 KiB` Win x64) |
-| **Third-party dependencies** | Dozens of npm packages | **0 external crates** (Rust `std` only) |
-| **Hot-path transport** | Periodic disk polling | **Local IPC** (Named Pipe / Unix socket) + atomic fallback |
-| **Idle disk I/O** | Continuous stat/read loops | **Zero** (OS-native filesystem watchers) |
-| **Setup flow** | Manual build + Discord Portal app | **1-command install**, zero config |
+| Memory footprint | ~45 to 65 MB RAM (Node + V8) | ~4.1 MB Working Set (~0.64 MB Private) |
+| Binary size | Node runtime + `node_modules` | ~282 KiB single binary (`281.5 KiB` Win x64) |
+| Third-party dependencies | Dozens of npm packages | 0 external crates (Rust `std` only) |
+| Hot-path transport | Periodic disk polling | Local IPC (Named Pipe / Unix socket) + atomic fallback |
+| Idle disk I/O | Continuous stat/read loops | Zero (OS-native filesystem watchers) |
+| Setup flow | Manual build + Discord Portal app | 1-command install, zero config |
 
 <details>
-<summary><strong>How it works (Architecture)</strong></summary>
+<summary>How it works (architecture)</summary>
 
 <br />
 
@@ -141,24 +140,24 @@ flowchart LR
 
 ## Privacy
 
-`agy-rpc` is strictly local-only and never phones home. `agy-rpc hook` streams stdin without allocating large `toolCall.args` payloads and talks exclusively to your local Discord IPC socket.
+`agy-rpc` runs locally and sends nothing to external servers. `agy-rpc hook` streams stdin without buffering large `toolCall.args` payloads and writes only to your local Discord IPC socket.
 
-| Never Sent to Discord | Optionally Sent (All Toggleable) |
+| Never sent to Discord | Optionally sent (all toggleable) |
 | :--- | :--- |
-| Prompts &amp; conversation titles | Workspace folder basename (e.g., `agy-rpc`) |
-| Full file paths &amp; filenames | Formatted model label (e.g., `Gemini 4 Neon (High)`) |
-| Shell commands &amp; tool arguments | Generic action category (e.g., `Editing code`, `Running commands`) |
-| URLs, secrets, or clipboard data | Elapsed session timer &amp; custom profile buttons |
+| Prompts and conversation titles | Workspace folder basename (e.g., `agy-rpc`) |
+| Full file paths and filenames | Formatted model label (e.g., `Gemini 4 Neon (High)`) |
+| Shell commands and tool arguments | Generic action category (e.g., `Editing code`, `Running commands`) |
+| URLs, secrets, or clipboard data | Elapsed session timer and custom profile buttons |
 
 ## Configuration
 
-Changes to `config.json` reload live — no restart needed. Override the directory anytime with `AGY_RPC_STATE_DIR`.
+Changes to `config.json` reload live without a restart. Set `AGY_RPC_STATE_DIR` to use a different directory.
 
-| Platform | Config Path |
+| Platform | Config path |
 | :--- | :--- |
-| **Windows** | `%APPDATA%\antigravity-discord-rpc\config.json` |
-| **macOS** | `~/Library/Application Support/antigravity-discord-rpc/config.json` |
-| **Linux** | `${XDG_STATE_HOME:-~/.local/state}/antigravity-discord-rpc/config.json` |
+| Windows | `%APPDATA%\antigravity-discord-rpc\config.json` |
+| macOS | `~/Library/Application Support/antigravity-discord-rpc/config.json` |
+| Linux | `${XDG_STATE_HOME:-~/.local/state}/antigravity-discord-rpc/config.json` |
 
 ```json
 {
@@ -181,7 +180,7 @@ Changes to `config.json` reload live — no restart needed. Override the directo
 ```
 
 <details>
-<summary><strong>Full <code>config.json</code> reference (15 keys)</strong></summary>
+<summary>Full <code>config.json</code> reference (15 keys)</summary>
 
 <br />
 
@@ -196,37 +195,37 @@ Changes to `config.json` reload live — no restart needed. Override the directo
 | `showWorkspace` | `boolean` | `true` | Show the active workspace folder basename. |
 | `showModel` | `boolean` | `true` | Show the formatted model name (e.g., `Gemini 4 Neon (High)`). |
 | `showAction` | `boolean` | `true` | Show generic tool action categories (e.g., `Editing code`). |
-| `idleTimeoutSeconds` | `number` | `300` | Seconds of inactivity before switching to idle status (clamped to `15`–`86400`). |
+| `idleTimeoutSeconds` | `number` | `300` | Seconds of inactivity before switching to idle status (clamped to `15` to `86400`). |
 | `idleDetails` | `string` | `"In Antigravity App"` | Top detail line shown when idle. |
 | `idleState` | `string` | `"Idle — ready for the next task"` | Bottom state line shown when idle. |
 | `activeDetailsTemplate` | `string` | `"Working in {workspace}"` | Detail line template when a workspace is active (`{workspace}` is replaced). |
 | `activeDetailsNoWorkspace` | `string` | `"Agent is working"` | Detail line used when `showWorkspace` is `false` or no workspace is open. |
-| `buttons` | `array` | `Try Antigravity` | Up to 2 `{ "label", "url" }` buttons (`label` ≤ 32 chars, `http://` or `https://` `url` ≤ 512 chars). Set to `[]` to hide. Discord does not open your own RPC buttons when clicked on your own profile — others can click them normally. |
+| `buttons` | `array` | `Try Antigravity` | Up to 2 `{ "label", "url" }` buttons (`label` ≤ 32 chars, `http://` or `https://` `url` ≤ 512 chars). Set to `[]` to hide. Discord hides or ignores your own RPC buttons on your own profile; other users can see and click them. |
 
 </details>
 
 <details>
-<summary><strong>Optional: Use your own Discord Application ID</strong></summary>
+<summary>Optional: use your own Discord Application ID</summary>
 
 <br />
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**.
-2. Name it whatever you want Discord to display as the bold title line and copy its **Application ID**.
-3. Under **Rich Presence → Art Assets**, upload [`assets/discord-icon.png`](assets/discord-icon.png) as `antigravity`.
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and click New Application.
+2. Name it whatever you want Discord to show as the bold title line and copy its Application ID.
+3. Under Rich Presence > Art Assets, upload [`assets/discord-icon.png`](assets/discord-icon.png) as `antigravity`.
 4. Add `"clientId": "<YOUR_APPLICATION_ID>"` and `"largeImage": "antigravity"` to `config.json`.
 
 </details>
 
 ## Troubleshooting
 
-- **Nothing shows up on Discord / Vesktop**
-  - Confirm Discord desktop or Vesktop (with arRPC enabled, default on) is running and **Activity Privacy → Share your detected activities** is turned on in Discord settings.
+- Nothing shows up on Discord or Vesktop:
+  - Confirm Discord desktop or Vesktop (with arRPC enabled, on by default) is running and Activity Privacy > Share your detected activities is turned on in Discord settings.
   - On Linux with Flatpak/Snap Discord or Vesktop, make sure the IPC socket is reachable under `$XDG_RUNTIME_DIR` or `/tmp`.
   - Check sidecar logs under `~/.gemini/antigravity/sidecar_data/<sidecarId>/logs/`.
-- **Presence shows text but no icon**
-  - If you overrode `clientId` with your own Discord app, ensure `"largeImage"` in `config.json` matches an Art Asset uploaded to that app (or a direct `https://` image URL). Newly uploaded Discord Art Assets can take a few minutes to propagate.
+- Presence shows text but no icon:
+  - If you overrode `clientId` with your own Discord app, check that `"largeImage"` in `config.json` matches an Art Asset uploaded to that app (or a direct `https://` image URL). New Discord Art Assets can take a few minutes to propagate.
 
-## Updating &amp; Uninstalling
+## Updating and uninstalling
 
 ```bash
 # Update to the latest release
@@ -236,10 +235,10 @@ agy plugin install https://github.com/h0tp-ftw/agy-rpc
 agy plugin uninstall discord-rpc
 ```
 
-*(You can also remove **Discord Rich Presence** under **Antigravity 2 → Plugins → Installed** and optionally delete your `antigravity-discord-rpc` config/state directory.)*
+You can also remove Discord Rich Presence under Antigravity 2 > Plugins > Installed and delete your `antigravity-discord-rpc` config directory.
 
 <details>
-<summary><strong>Local Development &amp; Testing</strong></summary>
+<summary>Local development and testing</summary>
 
 <br />
 
@@ -266,7 +265,7 @@ cargo build --release --locked
 
 ## License
 
-Licensed under the **[MIT + No Capture License (MITNC-1.1)](LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.1`, source-available) — MIT-style permissive terms excluding Controlled Groups that impose asymmetric AI research restrictions or VIP gating.
+Licensed under the [MIT + No Capture License (MITNC-1.1)](LICENSE) (`SPDX-License-Identifier: LicenseRef-MITNC-1.1`, source-available), which applies MIT-style permissive terms while excluding Controlled Groups that impose asymmetric AI research restrictions or VIP gating.
 
 <p align="center">
   <sub>
